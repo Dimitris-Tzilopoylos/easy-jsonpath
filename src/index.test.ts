@@ -995,6 +995,193 @@ describe("JSONPath Library", () => {
     });
   });
 
+  describe("Filter Expressions - String Functions", () => {
+    it("should filter using contains function", () => {
+      const doc: JsonValue = {
+        products: [
+          { name: "Laptop", category: "Electronics" },
+          { name: "Book", category: "Literature" },
+          { name: "Phone", category: "Electronics" },
+        ],
+      };
+      const results = query(
+        doc,
+        "$.products[?(contains(@.name, 'top') == true)]"
+      );
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).name).toBe("Laptop");
+    });
+
+    it("should filter using startsWith function", () => {
+      const doc: JsonValue = {
+        users: [
+          { email: "admin@example.com" },
+          { email: "user@example.com" },
+          { email: "admin@test.com" },
+        ],
+      };
+      const results = query(
+        doc,
+        "$.users[?(startsWith(@.email, 'admin') == true)]"
+      );
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter using endsWith function", () => {
+      const doc: JsonValue = {
+        files: [
+          { name: "document.pdf" },
+          { name: "image.jpg" },
+          { name: "data.pdf" },
+        ],
+      };
+      const results = query(
+        doc,
+        "$.files[?(endsWith(@.name, '.pdf') == true)]"
+      );
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter using matches function", () => {
+      const doc: JsonValue = {
+        emails: [
+          { address: "user@example.com" },
+          { address: "invalid-email" },
+          { address: "admin@test.org" },
+        ],
+      };
+      const results = query(
+        doc,
+        "$.emails[?(matches(@.address, '^[a-z]+@') == true)]"
+      );
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter using length function", () => {
+      const doc: JsonValue = {
+        items: [
+          { name: "A", tags: ["a", "b"] },
+          { name: "B", tags: ["a", "b", "c", "d"] },
+          { name: "C", tags: ["a"] },
+        ],
+      };
+      const results = query(doc, "$.items[?(length(@.tags[*]) > 2)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).name).toBe("B");
+    });
+
+    it("should filter using upper function", () => {
+      const doc: JsonValue = {
+        items: [{ name: "hello" }, { name: "world" }],
+      };
+      const results = query(doc, "$.items[?(upper(@.name) == 'HELLO')]");
+      expect(results.length).toBe(1);
+    });
+
+    it("should filter using lower function", () => {
+      const doc: JsonValue = {
+        items: [{ name: "HELLO" }, { name: "WORLD" }],
+      };
+      const results = query(doc, "$.items[?(lower(@.name) == 'hello')]");
+      expect(results.length).toBe(1);
+    });
+  });
+
+  describe("Filter Expressions - Type Checking Functions", () => {
+    it("should filter using isNumber function", () => {
+      const doc: JsonValue = {
+        items: [{ value: 10 }, { value: "text" }, { value: 20 }],
+      };
+      const results = query(doc, "$.items[?(isNumber(@.value) == true)]");
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter using isString function", () => {
+      const doc: JsonValue = {
+        items: [{ value: "text" }, { value: 10 }, { value: "more" }],
+      };
+      const results = query(doc, "$.items[?(isString(@.value) == true)]");
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter using isBoolean function", () => {
+      const doc: JsonValue = {
+        items: [{ value: true }, { value: "text" }, { value: false }],
+      };
+      const results = query(doc, "$.items[?(isBoolean(@.value) == true)]");
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter using isArray function", () => {
+      const doc: JsonValue = {
+        items: [{ value: [1, 2] }, { value: "text" }, { value: [3, 4, 5] }],
+      };
+      const results = query(doc, "$.items[?(isArray(@.value) == true)]");
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter using isObject function", () => {
+      const doc: JsonValue = {
+        items: [{ value: { a: 1 } }, { value: "text" }, { value: { b: 2 } }],
+      };
+      const results = query(doc, "$.items[?(isObject(@.value) == true)]");
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter using isNull function", () => {
+      const doc: JsonValue = {
+        items: [{ value: null }, { value: "text" }, { value: null }],
+      };
+      const results = query(doc, "$.items[?(isNull(@.value) == true)]");
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter using type function", () => {
+      const doc: JsonValue = {
+        items: [{ value: "text" }, { value: 10 }, { value: true }],
+      };
+      const results = query(doc, "$.items[?(type(@.value) == 'string')]");
+      expect(results.length).toBe(1);
+    });
+  });
+
+  describe("Filter Expressions - In Operator", () => {
+    it("should filter using in operator with array", () => {
+      const doc: JsonValue = {
+        orders: [
+          { status: "pending" },
+          { status: "completed" },
+          { status: "cancelled" },
+        ],
+      };
+      const results = query(
+        doc,
+        "$.orders[?(@.status in ['pending', 'completed'])]"
+      );
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter using in operator with path to array", () => {
+      const doc: JsonValue = {
+        items: [
+          { category: "A", tags: ["tag1", "tag2"] },
+          { category: "B", tags: ["tag3"] },
+        ],
+        allowedTags: ["tag1", "tag3"],
+      };
+      const results = query(doc, "$.items[?(@.category in @.allowedTags)]");
+      expect(results.length).toBe(0);
+    });
+
+    it("should handle in operator with numbers", () => {
+      const doc: JsonValue = {
+        items: [{ id: 1 }, { id: 2 }, { id: 3 }],
+      };
+      const results = query(doc, "$.items[?(@.id in [1, 3])]");
+      expect(results.length).toBe(2);
+    });
+  });
+
   describe("values() function", () => {
     it("should return only values without paths", () => {
       const result = values(testDocument, "$.store.book[*].author");

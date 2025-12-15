@@ -68,7 +68,7 @@ export type FilterExpression =
 
 export interface ComparisonExpression {
   type: "comparison";
-  operator: "==" | "!=" | "<" | "<=" | ">" | ">=";
+  operator: "==" | "!=" | "<" | "<=" | ">" | ">=" | "in";
   left: FilterExpression;
   right: FilterExpression;
 }
@@ -97,8 +97,28 @@ export interface LiteralExpression {
 
 export interface FunctionExpression {
   type: "function";
-  name: "sum" | "avg" | "min" | "max" | "count";
+  name:
+    | "sum"
+    | "avg"
+    | "min"
+    | "max"
+    | "count"
+    | "length"
+    | "contains"
+    | "startsWith"
+    | "endsWith"
+    | "matches"
+    | "upper"
+    | "lower"
+    | "isNumber"
+    | "isString"
+    | "isBoolean"
+    | "isArray"
+    | "isObject"
+    | "isNull"
+    | "type";
   argument: FilterExpression;
+  argument2?: FilterExpression;
 }
 
 export interface QueryResult {

@@ -245,6 +245,25 @@ export class Evaluator {
     node: Node,
     expression: FilterExpression & { type: "comparison" }
   ): boolean {
+    if (expression.operator === "in") {
+      const left = this.getFilterValue(node, expression.left);
+      const right = this.getFilterValue(node, expression.right);
+
+      if (left === undefined || right === undefined) {
+        return false;
+      }
+
+      if (this.isArray(right)) {
+        return right.some((item) => {
+          if (left !== undefined && item !== undefined) {
+            return this.compareValues(left, item) === 0;
+          }
+          return false;
+        });
+      }
+      return false;
+    }
+
     const left = this.getFilterValue(node, expression.left);
     const right = this.getFilterValue(node, expression.right);
 
@@ -336,43 +355,158 @@ export class Evaluator {
     node: Node,
     expression: FilterExpression & { type: "function" }
   ): JsonValue | undefined {
-    if (expression.argument.type !== "path") {
-      throw new Error("Function argument must be a path expression");
-    }
-
-    const results = this.evaluatePathQuery(node, expression.argument.path);
-    const values = results
-      .map((r) => r.value)
-      .filter((v) => v !== undefined && v !== null);
-
-    if (values.length === 0) {
+    const getArgumentValue = (arg: FilterExpression): JsonValue | undefined => {
+      if (arg.type === "path") {
+        const results = this.evaluatePathQuery(node, arg.path);
+        return results.length > 0 ? results[0].value : undefined;
+      } else if (arg.type === "literal") {
+        return arg.value;
+      } else if (arg.type === "function") {
+        return this.evaluateFunctionValue(node, arg);
+      }
       return undefined;
-    }
+    };
+
+    const getArgumentValues = (arg: FilterExpression): JsonValue[] => {
+      if (arg.type === "path") {
+        const results = this.evaluatePathQuery(node, arg.path);
+        return results
+          .map((r) => r.value)
+          .filter((v) => v !== undefined && v !== null);
+      }
+      return [];
+    };
 
     switch (expression.name) {
       case "sum": {
+        const values = getArgumentValues(expression.argument);
         const numbers = values.filter((v) => typeof v === "number") as number[];
         if (numbers.length === 0) return undefined;
         return numbers.reduce((sum, n) => sum + n, 0);
       }
       case "avg": {
+        const values = getArgumentValues(expression.argument);
         const numbers = values.filter((v) => typeof v === "number") as number[];
         if (numbers.length === 0) return undefined;
         const sum = numbers.reduce((sum, n) => sum + n, 0);
         return sum / numbers.length;
       }
       case "min": {
+        const values = getArgumentValues(expression.argument);
         const numbers = values.filter((v) => typeof v === "number") as number[];
         if (numbers.length === 0) return undefined;
         return Math.min(...numbers);
       }
       case "max": {
+        const values = getArgumentValues(expression.argument);
         const numbers = values.filter((v) => typeof v === "number") as number[];
         if (numbers.length === 0) return undefined;
         return Math.max(...numbers);
       }
-      case "count":
+      case "count": {
+        const values = getArgumentValues(expression.argument);
         return values.length;
+      }
+      case "length": {
+        if (expression.argument.type === "path") {
+          const results = this.evaluatePathQuery(node, expression.argument.path);
+          return results.length;
+        }
+        const value = getArgumentValue(expression.argument);
+        if (value === undefined || value === null) return undefined;
+        if (this.isArray(value)) return value.length;
+        if (typeof value === "string") return value.length;
+        return undefined;
+      }
+      case "contains": {
+        const str = getArgumentValue(expression.argument);
+        const substr = expression.argument2
+          ? getArgumentValue(expression.argument2)
+          : undefined;
+        if (typeof str !== "string" || typeof substr !== "string") {
+          return undefined;
+        }
+        return str.includes(substr);
+      }
+      case "startsWith": {
+        const str = getArgumentValue(expression.argument);
+        const prefix = expression.argument2
+          ? getArgumentValue(expression.argument2)
+          : undefined;
+        if (typeof str !== "string" || typeof prefix !== "string") {
+          return undefined;
+        }
+        return str.startsWith(prefix);
+      }
+      case "endsWith": {
+        const str = getArgumentValue(expression.argument);
+        const suffix = expression.argument2
+          ? getArgumentValue(expression.argument2)
+          : undefined;
+        if (typeof str !== "string" || typeof suffix !== "string") {
+          return undefined;
+        }
+        return str.endsWith(suffix);
+      }
+      case "matches": {
+        const str = getArgumentValue(expression.argument);
+        const pattern = expression.argument2
+          ? getArgumentValue(expression.argument2)
+          : undefined;
+        if (typeof str !== "string" || typeof pattern !== "string") {
+          return undefined;
+        }
+        try {
+          const regex = new RegExp(pattern);
+          return regex.test(str);
+        } catch {
+          return false;
+        }
+      }
+      case "upper": {
+        const str = getArgumentValue(expression.argument);
+        if (typeof str !== "string") return undefined;
+        return str.toUpperCase();
+      }
+      case "lower": {
+        const str = getArgumentValue(expression.argument);
+        if (typeof str !== "string") return undefined;
+        return str.toLowerCase();
+      }
+      case "isNumber": {
+        const value = getArgumentValue(expression.argument);
+        return typeof value === "number";
+      }
+      case "isString": {
+        const value = getArgumentValue(expression.argument);
+        return typeof value === "string";
+      }
+      case "isBoolean": {
+        const value = getArgumentValue(expression.argument);
+        return typeof value === "boolean";
+      }
+      case "isArray": {
+        const value = getArgumentValue(expression.argument);
+        if (value === undefined) return false;
+        return this.isArray(value);
+      }
+      case "isObject": {
+        const value = getArgumentValue(expression.argument);
+        if (value === undefined) return false;
+        return this.isObject(value);
+      }
+      case "isNull": {
+        const value = getArgumentValue(expression.argument);
+        return value === null;
+      }
+      case "type": {
+        const value = getArgumentValue(expression.argument);
+        if (value === undefined) return "undefined";
+        if (value === null) return "null";
+        if (this.isArray(value)) return "array";
+        if (this.isObject(value)) return "object";
+        return typeof value;
+      }
       default:
         return undefined;
     }

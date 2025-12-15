@@ -1,4 +1,4 @@
-import { Selector, ParsedQuery, FilterExpression } from "./types";
+import { Selector, ParsedQuery, FilterExpression, JsonValue } from "./types";
 
 class Lexer {
   private input: string;
@@ -405,6 +405,16 @@ export class Parser {
         right,
       };
     }
+    if (token.type === "IDENTIFIER" && token.value === "in") {
+      this.advance();
+      const right = this.parseFilterValue();
+      return {
+        type: "comparison",
+        operator: "in",
+        left,
+        right,
+      };
+    }
     if (
       left.type === "path" &&
       (token.type === "RPAREN" || token.type === "EOF")
@@ -433,25 +443,70 @@ export class Parser {
       const identifier = this.advance().value;
 
       if (this.peek().type === "LPAREN") {
+        const validFunctions = [
+          "sum",
+          "avg",
+          "min",
+          "max",
+          "count",
+          "length",
+          "contains",
+          "startsWith",
+          "endsWith",
+          "matches",
+          "upper",
+          "lower",
+          "isNumber",
+          "isString",
+          "isBoolean",
+          "isArray",
+          "isObject",
+          "isNull",
+          "type",
+        ];
+        if (!validFunctions.includes(identifier)) {
+          throw new Error(`Unknown function: ${identifier}`);
+        }
         const functionName = identifier as
           | "sum"
           | "avg"
           | "min"
           | "max"
-          | "count";
-        if (
-          functionName !== "sum" &&
-          functionName !== "avg" &&
-          functionName !== "min" &&
-          functionName !== "max" &&
-          functionName !== "count"
-        ) {
-          throw new Error(`Unknown function: ${identifier}`);
-        }
+          | "count"
+          | "length"
+          | "contains"
+          | "startsWith"
+          | "endsWith"
+          | "matches"
+          | "upper"
+          | "lower"
+          | "isNumber"
+          | "isString"
+          | "isBoolean"
+          | "isArray"
+          | "isObject"
+          | "isNull"
+          | "type";
         this.advance();
         const argument = this.parseFilterValue();
+
+        const needsSecondArg = [
+          "contains",
+          "startsWith",
+          "endsWith",
+          "matches",
+        ];
+        let argument2: FilterExpression | undefined;
+        if (
+          needsSecondArg.includes(functionName) &&
+          this.peek().type === "COMMA"
+        ) {
+          this.advance();
+          argument2 = this.parseFilterValue();
+        }
+
         this.expect("RPAREN");
-        return { type: "function", name: functionName, argument };
+        return { type: "function", name: functionName, argument, argument2 };
       }
 
       if (identifier === "true") {
@@ -468,6 +523,26 @@ export class Parser {
       const expr = this.parseFilterExpression();
       this.expect("RPAREN");
       return expr;
+    } else if (token.type === "LBRACKET") {
+      this.advance();
+      const arrayValues: FilterExpression[] = [];
+      
+      if (this.peek().type !== "RBRACKET") {
+        arrayValues.push(this.parseFilterValue());
+        while (this.peek().type === "COMMA") {
+          this.advance();
+          arrayValues.push(this.parseFilterValue());
+        }
+      }
+      
+      this.expect("RBRACKET");
+      const values = arrayValues.map((expr) => {
+        if (expr.type === "literal") {
+          return expr.value;
+        }
+        return undefined;
+      }).filter((v) => v !== undefined) as JsonValue[];
+      return { type: "literal", value: values };
     } else {
       throw new Error(`Unexpected token in filter: ${token.type}`);
     }
