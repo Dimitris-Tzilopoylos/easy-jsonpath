@@ -1,0 +1,837 @@
+import { query, values, first, parse, JsonValue } from "./index";
+
+describe("JSONPath Library", () => {
+  const testDocument: JsonValue = {
+    store: {
+      book: [
+        {
+          category: "reference",
+          author: "Nigel Rees",
+          title: "Sayings of the Century",
+          price: 8.95,
+        },
+        {
+          category: "fiction",
+          author: "Evelyn Waugh",
+          title: "Sword of Honour",
+          price: 12.99,
+        },
+        {
+          category: "fiction",
+          author: "Herman Melville",
+          title: "Moby Dick",
+          isbn: "0-553-21311-3",
+          price: 8.99,
+        },
+      ],
+      bicycle: {
+        color: "red",
+        price: 19.95,
+      },
+    },
+  };
+
+  describe("Root Selector", () => {
+    it("should query root document", () => {
+      const results = query(testDocument, "$");
+      expect(results).toHaveLength(1);
+      expect(results[0].path).toBe("$");
+      expect(results[0].value).toEqual(testDocument);
+    });
+
+    it("should return root with values()", () => {
+      const result = values(testDocument, "$");
+      expect(result).toHaveLength(1);
+      expect(result[0]).toEqual(testDocument);
+    });
+
+    it("should return root with first()", () => {
+      const result = first(testDocument, "$");
+      expect(result).toEqual(testDocument);
+    });
+  });
+
+  describe("Child Selectors", () => {
+    it("should query direct child property", () => {
+      const results = query(testDocument, "$.store");
+      expect(results).toHaveLength(1);
+      const doc = testDocument as any;
+      expect(results[0].value).toEqual(doc.store);
+      expect(results[0].path).toBe("$.store");
+    });
+
+    it("should query nested child properties", () => {
+      const results = query(testDocument, "$.store.book");
+      expect(results).toHaveLength(1);
+      const doc = testDocument as any;
+      expect(results[0].value).toEqual(doc.store.book);
+      expect(results[0].path).toBe("$.store.book");
+    });
+
+    it("should query deeply nested properties", () => {
+      const results = query(testDocument, "$.store.book[0].author");
+      expect(results).toHaveLength(1);
+      expect(results[0].value).toBe("Nigel Rees");
+      expect(results[0].path).toBe("$.store.book[0].author");
+    });
+
+    it("should return empty array for non-existent property", () => {
+      const results = query(testDocument, "$.nonexistent");
+      expect(results).toHaveLength(0);
+    });
+
+    it("should handle property names with special characters in bracket notation", () => {
+      const doc: JsonValue = {
+        "my-property": "value",
+        "another.property": "value2",
+      };
+      const results = query(doc, "$['my-property']");
+      expect(results[0].value).toBe("value");
+    });
+  });
+
+  describe("Bracket Notation", () => {
+    it("should query with bracket notation", () => {
+      const results = query(testDocument, "$['store']['book'][0]['author']");
+      expect(results).toHaveLength(1);
+      expect(results[0].value).toBe("Nigel Rees");
+    });
+
+    it("should mix dot and bracket notation", () => {
+      const results = query(testDocument, "$.store['book'][0].author");
+      expect(results).toHaveLength(1);
+      expect(results[0].value).toBe("Nigel Rees");
+    });
+
+    it("should handle numeric strings in brackets", () => {
+      const doc: JsonValue = { "0": "zero", "1": "one" };
+      const results = query(doc, "$['0']");
+      expect(results[0].value).toBe("zero");
+    });
+  });
+
+  describe("Array Index Selectors", () => {
+    it("should query array element by positive index", () => {
+      const results = query(testDocument, "$.store.book[0]");
+      expect(results).toHaveLength(1);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[0]);
+      expect(results[0].path).toBe("$.store.book[0]");
+    });
+
+    it("should query array element by negative index", () => {
+      const results = query(testDocument, "$.store.book[-1]");
+      expect(results).toHaveLength(1);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[2]);
+      expect(results[0].path).toBe("$.store.book[2]");
+    });
+
+    it("should query second to last element", () => {
+      const results = query(testDocument, "$.store.book[-2]");
+      expect(results).toHaveLength(1);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[1]);
+    });
+
+    it("should return empty for out of bounds positive index", () => {
+      const results = query(testDocument, "$.store.book[100]");
+      expect(results).toHaveLength(0);
+    });
+
+    it("should return empty for out of bounds negative index", () => {
+      const results = query(testDocument, "$.store.book[-100]");
+      expect(results).toHaveLength(0);
+    });
+
+    it("should handle empty arrays", () => {
+      const doc: JsonValue = { items: [] };
+      const results = query(doc, "$.items[0]");
+      expect(results).toHaveLength(0);
+    });
+
+    it("should not query non-array with index", () => {
+      const results = query(testDocument, "$.store.bicycle[0]");
+      expect(results).toHaveLength(0);
+    });
+  });
+
+  describe("Array Slice Selectors", () => {
+    it("should slice array with start and end", () => {
+      const results = query(testDocument, "$.store.book[0:2]");
+      expect(results).toHaveLength(2);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[0]);
+      expect(results[1].value).toEqual(store.book[1]);
+    });
+
+    it("should slice array with only start", () => {
+      const results = query(testDocument, "$.store.book[1:]");
+      expect(results).toHaveLength(2);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[1]);
+      expect(results[1].value).toEqual(store.book[2]);
+    });
+
+    it("should slice array with only end", () => {
+      const results = query(testDocument, "$.store.book[:2]");
+      expect(results).toHaveLength(2);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[0]);
+      expect(results[1].value).toEqual(store.book[1]);
+    });
+
+    it("should slice array with step", () => {
+      const results = query(testDocument, "$.store.book[0:3:2]");
+      expect(results).toHaveLength(2);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[0]);
+      expect(results[1].value).toEqual(store.book[2]);
+    });
+
+    it("should handle negative start in slice", () => {
+      const results = query(testDocument, "$.store.book[-2:]");
+      expect(results).toHaveLength(2);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[1]);
+      expect(results[1].value).toEqual(store.book[2]);
+    });
+
+    it("should handle negative end in slice", () => {
+      const results = query(testDocument, "$.store.book[:-1]");
+      expect(results).toHaveLength(2);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[0]);
+      expect(results[1].value).toEqual(store.book[1]);
+    });
+
+    it("should handle negative step (reverse)", () => {
+      const results = query(testDocument, "$.store.book[::-1]");
+      expect(results).toHaveLength(3);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[2]);
+      expect(results[1].value).toEqual(store.book[1]);
+      expect(results[2].value).toEqual(store.book[0]);
+    });
+
+    it("should return empty for slice on non-array", () => {
+      const results = query(testDocument, "$.store.bicycle[0:1]");
+      expect(results).toHaveLength(0);
+    });
+
+    it("should handle empty slice result", () => {
+      const doc: JsonValue = { items: [1, 2, 3] };
+      const results = query(doc, "$.items[10:20]");
+      expect(results).toHaveLength(0);
+    });
+  });
+
+  describe("Union Selectors", () => {
+    it("should query multiple array indices", () => {
+      const results = query(testDocument, "$.store.book[0,2]");
+      expect(results).toHaveLength(2);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[0]);
+      expect(results[1].value).toEqual(store.book[2]);
+    });
+
+    it("should query multiple string keys", () => {
+      const doc: JsonValue = {
+        a: { value: 1 },
+        b: { value: 2 },
+        c: { value: 3 },
+      };
+      const results = query(doc, "$['a','c']");
+      expect(results).toHaveLength(2);
+      expect((results[0].value as any).value).toBe(1);
+      expect((results[1].value as any).value).toBe(3);
+    });
+
+    it("should query union with mixed selectors", () => {
+      const results = query(testDocument, "$.store.book[0,2].author");
+      expect(results).toHaveLength(2);
+      expect(results[0].value).toBe("Nigel Rees");
+      expect(results[1].value).toBe("Herman Melville");
+    });
+
+    it("should handle union with out of bounds indices", () => {
+      const results = query(testDocument, "$.store.book[0,100,2]");
+      expect(results).toHaveLength(2);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[0]);
+      expect(results[1].value).toEqual(store.book[2]);
+    });
+
+    it("should handle union with negative indices", () => {
+      const results = query(testDocument, "$.store.book[-1,-2]");
+      expect(results).toHaveLength(2);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[2]);
+      expect(results[1].value).toEqual(store.book[1]);
+    });
+  });
+
+  describe("Wildcard Selectors", () => {
+    it("should query all array elements with wildcard", () => {
+      const results = query(testDocument, "$.store.book[*]");
+      expect(results).toHaveLength(3);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book[0]);
+      expect(results[1].value).toEqual(store.book[1]);
+      expect(results[2].value).toEqual(store.book[2]);
+    });
+
+    it("should query all object properties with wildcard", () => {
+      const results = query(testDocument, "$.store.*");
+      expect(results).toHaveLength(2);
+      const store = (testDocument as any).store;
+      expect(results[0].value).toEqual(store.book);
+      expect(results[1].value).toEqual(store.bicycle);
+    });
+
+    it("should query nested properties with wildcard", () => {
+      const results = query(testDocument, "$.store.book[*].author");
+      expect(results).toHaveLength(3);
+      expect(results.map((r) => r.value)).toEqual([
+        "Nigel Rees",
+        "Evelyn Waugh",
+        "Herman Melville",
+      ]);
+    });
+
+    it("should handle wildcard in bracket notation", () => {
+      const results = query(testDocument, "$.store['*']");
+      expect(results).toHaveLength(0); // No property named '*'
+    });
+
+    it("should handle wildcard on empty array", () => {
+      const doc: JsonValue = { items: [] };
+      const results = query(doc, "$.items[*]");
+      expect(results).toHaveLength(0);
+    });
+
+    it("should handle wildcard on empty object", () => {
+      const doc: JsonValue = { empty: {} };
+      const results = query(doc, "$.empty.*");
+      expect(results).toHaveLength(0);
+    });
+  });
+
+  describe("Descendant Selectors", () => {
+    it("should find all values at any depth", () => {
+      const results = values(testDocument, "$..price");
+      expect(results.length).toBeGreaterThan(0);
+      expect(results).toContain(8.95);
+      expect(results).toContain(12.99);
+      expect(results).toContain(8.99);
+      expect(results).toContain(19.95);
+    });
+
+    it("should find all objects with specific property", () => {
+      const results = query(testDocument, "$..book");
+      expect(results.length).toBeGreaterThan(0);
+    });
+
+    it("should handle descendant with specific selector", () => {
+      const results = query(testDocument, "$..author");
+      expect(results.length).toBe(3);
+      expect(results.map((r) => r.value)).toEqual([
+        "Nigel Rees",
+        "Evelyn Waugh",
+        "Herman Melville",
+      ]);
+    });
+
+    it("should handle nested descendant", () => {
+      const doc: JsonValue = {
+        level1: {
+          level2: {
+            level3: { value: "found" },
+          },
+        },
+      };
+      const results = values(doc, "$..value");
+      expect(results).toEqual(["found"]);
+    });
+
+    it("should not match root with descendant", () => {
+      const results = query(testDocument, "$..store");
+      expect(results.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe("Filter Expressions - Comparison Operators", () => {
+    it("should filter with greater than", () => {
+      const results = query(testDocument, "$.store.book[?(@.price > 10)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).price).toBe(12.99);
+    });
+
+    it("should filter with greater than or equal", () => {
+      const results = query(testDocument, "$.store.book[?(@.price >= 10)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).price).toBe(12.99);
+    });
+
+    it("should filter with less than", () => {
+      const results = query(testDocument, "$.store.book[?(@.price < 10)]");
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter with less than or equal", () => {
+      const results = query(testDocument, "$.store.book[?(@.price <= 10)]");
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter with equal", () => {
+      const results = query(testDocument, "$.store.book[?(@.price == 8.95)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).price).toBe(8.95);
+    });
+
+    it("should filter with not equal", () => {
+      const results = query(testDocument, "$.store.book[?(@.price != 8.95)]");
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter with string equality", () => {
+      const results = query(
+        testDocument,
+        "$.store.book[?(@.category == 'fiction')]"
+      );
+      expect(results.length).toBe(2);
+    });
+
+    it("should filter with string inequality", () => {
+      const results = query(
+        testDocument,
+        "$.store.book[?(@.category != 'fiction')]"
+      );
+      expect(results.length).toBe(1);
+    });
+
+    it("should handle numeric comparisons with strings", () => {
+      const doc: JsonValue = {
+        items: [{ value: "10" }, { value: "20" }],
+      };
+      const results = query(doc, "$.items[?(@.value > '15')]");
+      expect(results.length).toBe(1);
+    });
+  });
+
+  describe("Filter Expressions - Logical Operators", () => {
+    it("should filter with AND operator", () => {
+      const results = query(
+        testDocument,
+        "$.store.book[?(@.price > 10 && @.price < 15)]"
+      );
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).price).toBe(12.99);
+    });
+
+    it("should filter with OR operator", () => {
+      const results = query(
+        testDocument,
+        "$.store.book[?(@.price < 10 || @.price > 15)]"
+      );
+      expect(results.length).toBe(2);
+    });
+
+    it("should handle complex AND expression", () => {
+      const results = query(
+        testDocument,
+        "$.store.book[?(@.category == 'fiction' && @.price > 10)]"
+      );
+      expect(results.length).toBe(1);
+    });
+
+    it("should handle complex OR expression", () => {
+      const results = query(
+        testDocument,
+        "$.store.book[?(@.category == 'reference' || @.price > 12)]"
+      );
+      expect(results.length).toBe(2);
+    });
+
+    it("should handle nested logical expressions", () => {
+      const results = query(
+        testDocument,
+        "$.store.book[?((@.price > 10 && @.price < 15) || @.price < 9)]"
+      );
+      expect(results.length).toBe(3);
+    });
+
+    it("should short-circuit AND", () => {
+      const results = query(
+        testDocument,
+        "$.store.book[?(@.nonexistent && @.price > 10)]"
+      );
+      expect(results.length).toBe(0);
+    });
+  });
+
+  describe("Filter Expressions - Complex Paths", () => {
+    it("should filter with nested path", () => {
+      const doc: JsonValue = {
+        departments: [
+          {
+            name: "Electronics",
+            products: [{ price: 500 }, { price: 300 }],
+          },
+          {
+            name: "Books",
+            products: [{ price: 15 }, { price: 100 }],
+          },
+        ],
+      };
+      const results = query(doc, "$.departments[?(@.products[0].price > 400)]");
+      expect(results.length).toBe(1);
+    });
+
+    it("should filter with array wildcard in path", () => {
+      const doc: JsonValue = {
+        items: [{ tags: ["a", "b"] }, { tags: ["c"] }, { tags: ["a", "c"] }],
+      };
+      const results = query(doc, "$.items[?(@.tags[*] == 'a')]");
+      expect(results.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe("Filter Expressions - Edge Cases", () => {
+    it("should handle filter on non-array", () => {
+      const results = query(testDocument, "$.store.bicycle[?(@.price > 10)]");
+      expect(results).toHaveLength(0);
+    });
+
+    it("should handle missing property in filter", () => {
+      const results = query(
+        testDocument,
+        "$.store.book[?(@.nonexistent > 10)]"
+      );
+      expect(results).toHaveLength(0);
+    });
+
+    it("should handle null values in filter", () => {
+      const doc: JsonValue = {
+        items: [{ value: null }, { value: 10 }],
+      };
+      const results = query(doc, "$.items[?(@.value != null)]");
+      expect(results.length).toBe(1);
+    });
+
+    it("should handle boolean values in filter", () => {
+      const doc: JsonValue = {
+        items: [{ active: true }, { active: false }],
+      };
+      const results = query(doc, "$.items[?(@.active == true)]");
+      expect(results.length).toBe(1);
+    });
+  });
+
+  describe("values() function", () => {
+    it("should return only values without paths", () => {
+      const result = values(testDocument, "$.store.book[*].author");
+      expect(result).toEqual(["Nigel Rees", "Evelyn Waugh", "Herman Melville"]);
+      expect(Array.isArray(result)).toBe(true);
+    });
+
+    it("should return empty array for no matches", () => {
+      const result = values(testDocument, "$.nonexistent");
+      expect(result).toEqual([]);
+    });
+
+    it("should return single value in array", () => {
+      const result = values(testDocument, "$.store.bicycle.color");
+      expect(result).toEqual(["red"]);
+    });
+
+    it("should handle complex queries", () => {
+      const result = values(
+        testDocument,
+        "$.store.book[?(@.price > 10)].title"
+      );
+      expect(Array.isArray(result)).toBe(true);
+      expect(result.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe("first() function", () => {
+    it("should return first matching value", () => {
+      const result = first(testDocument, "$.store.book[*].author");
+      expect(result).toBe("Nigel Rees");
+    });
+
+    it("should return undefined for no matches", () => {
+      const result = first(testDocument, "$.nonexistent");
+      expect(result).toBeUndefined();
+    });
+
+    it("should return first value from filter", () => {
+      const result = first(testDocument, "$.store.book[?(@.price > 10)].title");
+      expect(result).toBe("Sword of Honour");
+    });
+
+    it("should return single value", () => {
+      const result = first(testDocument, "$.store.bicycle.color");
+      expect(result).toBe("red");
+    });
+
+    it("should return undefined for empty array result", () => {
+      const doc: JsonValue = { items: [] };
+      const result = first(doc, "$.items[0]");
+      expect(result).toBeUndefined();
+    });
+  });
+
+  describe("parse() function", () => {
+    it("should parse simple path", () => {
+      const parsed = parse("$.store.book");
+      expect(parsed.selectors).toBeDefined();
+      expect(parsed.selectors.length).toBeGreaterThan(0);
+      expect(parsed.selectors[0].type).toBe("root");
+    });
+
+    it("should parse path with wildcard", () => {
+      const parsed = parse("$.store.book[*]");
+      expect(parsed.selectors.length).toBeGreaterThan(1);
+    });
+
+    it("should parse path with filter", () => {
+      const parsed = parse("$.store.book[?(@.price > 10)]");
+      expect(parsed.selectors.length).toBeGreaterThan(0);
+    });
+
+    it("should parse path with union", () => {
+      const parsed = parse("$.store.book[0,1,2]");
+      expect(parsed.selectors.length).toBeGreaterThan(0);
+    });
+
+    it("should parse complex path", () => {
+      const parsed = parse(
+        "$.store.book[?(@.price > 10 && @.category == 'fiction')]"
+      );
+      expect(parsed.selectors).toBeDefined();
+    });
+  });
+
+  describe("Error Handling", () => {
+    it("should throw error for path not starting with $", () => {
+      expect(() => parse(".store")).toThrow();
+    });
+
+    it("should throw error for invalid syntax", () => {
+      expect(() => parse("$..")).toThrow();
+    });
+
+    it("should handle empty path gracefully", () => {
+      expect(() => parse("")).toThrow();
+    });
+
+    it("should handle malformed bracket notation", () => {
+      expect(() => parse("$[")).toThrow();
+    });
+
+    it("should handle incomplete filter expression", () => {
+      expect(() => parse("$[?(@.price)]")).toThrow();
+    });
+  });
+
+  describe("Edge Cases and Special Values", () => {
+    it("should handle null values", () => {
+      const doc: JsonValue = { value: null };
+      const results = query(doc, "$.value");
+      expect(results[0].value).toBeNull();
+    });
+
+    it("should handle boolean values", () => {
+      const doc: JsonValue = { active: true, inactive: false };
+      expect(first(doc, "$.active")).toBe(true);
+      expect(first(doc, "$.inactive")).toBe(false);
+    });
+
+    it("should handle number zero", () => {
+      const doc: JsonValue = { count: 0 };
+      expect(first(doc, "$.count")).toBe(0);
+    });
+
+    it("should handle empty string", () => {
+      const doc: JsonValue = { name: "" };
+      expect(first(doc, "$.name")).toBe("");
+    });
+
+    it("should handle empty array", () => {
+      const doc: JsonValue = { items: [] };
+      const results = query(doc, "$.items[*]");
+      expect(results).toHaveLength(0);
+    });
+
+    it("should handle empty object", () => {
+      const doc: JsonValue = { empty: {} };
+      const results = query(doc, "$.empty.*");
+      expect(results).toHaveLength(0);
+    });
+
+    it("should handle nested empty structures", () => {
+      const doc: JsonValue = { a: { b: { c: [] } } };
+      const results = query(doc, "$.a.b.c[*]");
+      expect(results).toHaveLength(0);
+    });
+  });
+
+  describe("Complex Nested Scenarios", () => {
+    it("should handle deeply nested structures", () => {
+      const doc: JsonValue = {
+        level1: {
+          level2: {
+            level3: {
+              level4: {
+                level5: { value: "deep" },
+              },
+            },
+          },
+        },
+      };
+      const result = first(doc, "$.level1.level2.level3.level4.level5.value");
+      expect(result).toBe("deep");
+    });
+
+    it("should handle arrays of objects with nested arrays", () => {
+      const doc: JsonValue = {
+        users: [
+          {
+            name: "Alice",
+            tags: ["admin", "user"],
+          },
+          {
+            name: "Bob",
+            tags: ["user"],
+          },
+        ],
+      };
+      const results = query(doc, "$.users[*].tags[*]");
+      expect(results.length).toBe(3);
+    });
+
+    it("should handle mixed array and object structures", () => {
+      const doc: JsonValue = {
+        data: [
+          { items: [{ value: 1 }, { value: 2 }] },
+          { items: [{ value: 3 }] },
+        ],
+      };
+      const results = values(doc, "$.data[*].items[*].value");
+      expect(results).toEqual([1, 2, 3]);
+    });
+  });
+
+  describe("Path Accuracy", () => {
+    it("should generate correct paths for array elements", () => {
+      const results = query(testDocument, "$.store.book[*]");
+      expect(results[0].path).toBe("$.store.book[0]");
+      expect(results[1].path).toBe("$.store.book[1]");
+      expect(results[2].path).toBe("$.store.book[2]");
+    });
+
+    it("should generate correct paths for nested properties", () => {
+      const results = query(testDocument, "$.store.book[0].author");
+      expect(results[0].path).toBe("$.store.book[0].author");
+    });
+
+    it("should generate correct paths for wildcard properties", () => {
+      const results = query(testDocument, "$.store.*");
+      expect(results.some((r) => r.path.includes("book"))).toBe(true);
+      expect(results.some((r) => r.path.includes("bicycle"))).toBe(true);
+    });
+
+    it("should generate correct paths for union selectors", () => {
+      const results = query(testDocument, "$.store.book[0,2]");
+      expect(results[0].path).toBe("$.store.book[0]");
+      expect(results[1].path).toBe("$.store.book[2]");
+    });
+  });
+
+  describe("Performance and Large Datasets", () => {
+    it("should handle large arrays efficiently", () => {
+      const largeArray = Array.from({ length: 1000 }, (_, i) => ({
+        id: i,
+        value: `item-${i}`,
+      }));
+      const doc: JsonValue = { items: largeArray };
+      const results = query(doc, "$.items[*].id");
+      expect(results.length).toBe(1000);
+    });
+
+    it("should handle deep nesting efficiently", () => {
+      let deep: JsonValue = { value: "deep" };
+      for (let i = 0; i < 50; i++) {
+        deep = { nested: deep };
+      }
+      const result = first(deep, "$..value");
+      expect(result).toBe("deep");
+    });
+
+    it("should handle complex filters on large datasets", () => {
+      const largeArray = Array.from({ length: 100 }, (_, i) => ({
+        id: i,
+        active: i % 2 === 0,
+      }));
+      const doc: JsonValue = { users: largeArray };
+      const results = query(doc, "$.users[?(@.active == true)]");
+      expect(results.length).toBe(50);
+    });
+  });
+
+  describe("RFC 9535 Compliance Tests", () => {
+    it("should support all basic selector types", () => {
+      const doc: JsonValue = {
+        a: { b: [{ c: 1 }, { c: 2 }] },
+      };
+
+      expect(query(doc, "$").length).toBe(1);
+
+      expect(query(doc, "$.a").length).toBe(1);
+
+      expect(query(doc, "$.a.b[0]").length).toBe(1);
+
+      expect(query(doc, "$.a.b[*]").length).toBe(2);
+
+      expect(query(doc, "$.a.b[0:2]").length).toBe(2);
+
+      expect(query(doc, "$..c").length).toBe(2);
+
+      expect(query(doc, "$.a.b[0,1]").length).toBe(2);
+
+      expect(query(doc, "$.a.b[?(@.c > 1)]").length).toBe(1);
+    });
+
+    it("should handle all comparison operators", () => {
+      const doc: JsonValue = {
+        items: [{ value: 5 }, { value: 10 }, { value: 15 }],
+      };
+
+      expect(query(doc, "$.items[?(@.value == 10)]").length).toBe(1);
+      expect(query(doc, "$.items[?(@.value != 10)]").length).toBe(2);
+      expect(query(doc, "$.items[?(@.value < 10)]").length).toBe(1);
+      expect(query(doc, "$.items[?(@.value <= 10)]").length).toBe(2);
+      expect(query(doc, "$.items[?(@.value > 10)]").length).toBe(1);
+      expect(query(doc, "$.items[?(@.value >= 10)]").length).toBe(2);
+    });
+
+    it("should handle logical operators correctly", () => {
+      const doc: JsonValue = {
+        items: [
+          { a: true, b: true },
+          { a: true, b: false },
+          { a: false, b: true },
+        ],
+      };
+
+      expect(query(doc, "$.items[?(@.a == true && @.b == true)]").length).toBe(
+        1
+      );
+      expect(query(doc, "$.items[?(@.a == true || @.b == true)]").length).toBe(
+        3
+      );
+    });
+  });
+});
