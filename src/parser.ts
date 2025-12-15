@@ -405,7 +405,10 @@ export class Parser {
         right,
       };
     }
-    if (left.type === "path" && (token.type === "RPAREN" || token.type === "EOF")) {
+    if (
+      left.type === "path" &&
+      (token.type === "RPAREN" || token.type === "EOF")
+    ) {
       throw new Error(
         "Incomplete filter expression: path without comparison operator"
       );
@@ -417,7 +420,7 @@ export class Parser {
     const token = this.peek();
 
     if (token.type === "AT") {
-      this.advance(); // consume @
+      this.advance();
       const path = this.parsePathInFilter();
       return { type: "path", path };
     } else if (token.type === "STRING") {
@@ -428,6 +431,29 @@ export class Parser {
       return { type: "literal", value: numValue };
     } else if (token.type === "IDENTIFIER") {
       const identifier = this.advance().value;
+
+      if (this.peek().type === "LPAREN") {
+        const functionName = identifier as
+          | "sum"
+          | "avg"
+          | "min"
+          | "max"
+          | "count";
+        if (
+          functionName !== "sum" &&
+          functionName !== "avg" &&
+          functionName !== "min" &&
+          functionName !== "max" &&
+          functionName !== "count"
+        ) {
+          throw new Error(`Unknown function: ${identifier}`);
+        }
+        this.advance();
+        const argument = this.parseFilterValue();
+        this.expect("RPAREN");
+        return { type: "function", name: functionName, argument };
+      }
+
       if (identifier === "true") {
         return { type: "literal", value: true };
       } else if (identifier === "false") {

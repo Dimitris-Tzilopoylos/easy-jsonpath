@@ -234,6 +234,8 @@ export class Evaluator {
         return this.evaluateExistence(node, expression.path);
       case "literal":
         return expression.value !== null && expression.value !== undefined;
+      case "function":
+        return this.evaluateFunction(node, expression);
       default:
         return false;
     }
@@ -316,8 +318,64 @@ export class Evaluator {
       return results.length > 0 ? results[0].value : undefined;
     } else if (expression.type === "literal") {
       return expression.value;
+    } else if (expression.type === "function") {
+      return this.evaluateFunctionValue(node, expression);
     }
     return undefined;
+  }
+
+  private evaluateFunction(
+    node: Node,
+    expression: FilterExpression & { type: "function" }
+  ): boolean {
+    const result = this.evaluateFunctionValue(node, expression);
+    return result !== undefined && result !== null;
+  }
+
+  private evaluateFunctionValue(
+    node: Node,
+    expression: FilterExpression & { type: "function" }
+  ): JsonValue | undefined {
+    if (expression.argument.type !== "path") {
+      throw new Error("Function argument must be a path expression");
+    }
+
+    const results = this.evaluatePathQuery(node, expression.argument.path);
+    const values = results
+      .map((r) => r.value)
+      .filter((v) => v !== undefined && v !== null);
+
+    if (values.length === 0) {
+      return undefined;
+    }
+
+    switch (expression.name) {
+      case "sum": {
+        const numbers = values.filter((v) => typeof v === "number") as number[];
+        if (numbers.length === 0) return undefined;
+        return numbers.reduce((sum, n) => sum + n, 0);
+      }
+      case "avg": {
+        const numbers = values.filter((v) => typeof v === "number") as number[];
+        if (numbers.length === 0) return undefined;
+        const sum = numbers.reduce((sum, n) => sum + n, 0);
+        return sum / numbers.length;
+      }
+      case "min": {
+        const numbers = values.filter((v) => typeof v === "number") as number[];
+        if (numbers.length === 0) return undefined;
+        return Math.min(...numbers);
+      }
+      case "max": {
+        const numbers = values.filter((v) => typeof v === "number") as number[];
+        if (numbers.length === 0) return undefined;
+        return Math.max(...numbers);
+      }
+      case "count":
+        return values.length;
+      default:
+        return undefined;
+    }
   }
 
   private compareValues(a: JsonValue, b: JsonValue): number {

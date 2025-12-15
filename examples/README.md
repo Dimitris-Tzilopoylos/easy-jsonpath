@@ -51,6 +51,14 @@ Advanced JSONPath features:
 - Bracket notation with special characters
 - Combining multiple selector types
 
+### `aggregation-functions.ts`
+Demonstrates aggregation functions in filters:
+- `sum()` - Sum of numeric values
+- `avg()` - Average of numeric values
+- `min()` - Minimum value
+- `max()` - Maximum value
+- `count()` - Count of items
+
 ## Quick Reference
 
 ### Main Functions
@@ -72,4 +80,5 @@ Advanced JSONPath features:
 - `[0,2,4]` - Union selector
 - `..property` - Descendant selector
 - `[?(@.price > 10)]` - Filter expression
+- `[?(sum(@.items[*].price) > 100)]` - Filter with aggregation function
 

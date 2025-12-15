@@ -63,7 +63,8 @@ export type FilterExpression =
   | LogicalExpression
   | ExistenceExpression
   | PathExpression
-  | LiteralExpression;
+  | LiteralExpression
+  | FunctionExpression;
 
 export interface ComparisonExpression {
   type: "comparison";
@@ -92,6 +93,12 @@ export interface PathExpression {
 export interface LiteralExpression {
   type: "literal";
   value: JsonValue;
+}
+
+export interface FunctionExpression {
+  type: "function";
+  name: "sum" | "avg" | "min" | "max" | "count";
+  argument: FilterExpression;
 }
 
 export interface QueryResult {

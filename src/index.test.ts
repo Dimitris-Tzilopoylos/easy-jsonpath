@@ -528,6 +528,473 @@ describe("JSONPath Library", () => {
     });
   });
 
+  describe("Filter Expressions - Aggregation Functions", () => {
+    it("should filter using sum function", () => {
+      const doc: JsonValue = {
+        orders: [
+          { id: 1, items: [{ price: 10 }, { price: 20 }] },
+          { id: 2, items: [{ price: 5 }, { price: 15 }] },
+          { id: 3, items: [{ price: 30 }] },
+        ],
+      };
+      const results = query(doc, "$.orders[?(sum(@.items[*].price) > 25)]");
+      expect(results.length).toBe(2);
+      expect((results[0].value as any).id).toBe(1);
+      expect((results[1].value as any).id).toBe(3);
+    });
+
+    it("should filter using avg function", () => {
+      const doc: JsonValue = {
+        products: [
+          { name: "A", prices: [10, 20, 30] },
+          { name: "B", prices: [5, 10] },
+          { name: "C", prices: [100, 200, 300, 400] },
+        ],
+      };
+      const results = query(doc, "$.products[?(avg(@.prices[*]) > 50)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).name).toBe("C");
+    });
+
+    it("should filter using min function", () => {
+      const doc: JsonValue = {
+        items: [
+          { id: 1, scores: [10, 20, 30] },
+          { id: 2, scores: [5, 15, 25] },
+          { id: 3, scores: [50, 60] },
+        ],
+      };
+      const results = query(doc, "$.items[?(min(@.scores[*]) > 5)]");
+      expect(results.length).toBe(2);
+      expect((results[0].value as any).id).toBe(1);
+      expect((results[1].value as any).id).toBe(3);
+    });
+
+    it("should filter using max function", () => {
+      const doc: JsonValue = {
+        items: [
+          { id: 1, scores: [10, 20, 30] },
+          { id: 2, scores: [5, 15, 25] },
+          { id: 3, scores: [50, 60] },
+        ],
+      };
+      const results = query(doc, "$.items[?(max(@.scores[*]) > 40)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).id).toBe(3);
+    });
+
+    it("should filter using count function", () => {
+      const doc: JsonValue = {
+        orders: [
+          { id: 1, items: [{}, {}] },
+          { id: 2, items: [{}, {}, {}, {}] },
+          { id: 3, items: [{}] },
+        ],
+      };
+      const results = query(doc, "$.orders[?(count(@.items[*]) > 2)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).id).toBe(2);
+    });
+
+    it("should handle sum with comparison", () => {
+      const doc: JsonValue = {
+        orders: [
+          { id: 1, items: [{ price: 10 }, { price: 20 }] },
+          { id: 2, items: [{ price: 5 }] },
+        ],
+      };
+      const results = query(doc, "$.orders[?(sum(@.items[*].price) == 30)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).id).toBe(1);
+    });
+
+    it("should handle nested aggregation functions", () => {
+      const doc: JsonValue = {
+        categories: [
+          {
+            name: "A",
+            products: [{ price: 10 }, { price: 20 }],
+          },
+          {
+            name: "B",
+            products: [{ price: 100 }, { price: 200 }],
+          },
+        ],
+      };
+      const results = query(
+        doc,
+        "$.categories[?(sum(@.products[*].price) > 50)]"
+      );
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).name).toBe("B");
+    });
+
+    it("should return empty for sum with no numeric values", () => {
+      const doc: JsonValue = {
+        items: [{ values: ["a", "b"] }],
+      };
+      const results = query(doc, "$.items[?(sum(@.values[*]) > 0)]");
+      expect(results.length).toBe(0);
+    });
+
+    it("should handle avg with empty array", () => {
+      const doc: JsonValue = {
+        items: [{ prices: [] }],
+      };
+      const results = query(doc, "$.items[?(avg(@.prices[*]) > 0)]");
+      expect(results.length).toBe(0);
+    });
+
+    it("should handle sum with all comparison operators", () => {
+      const doc: JsonValue = {
+        orders: [
+          { id: 1, items: [{ price: 10 }, { price: 20 }] },
+          { id: 2, items: [{ price: 5 }, { price: 15 }] },
+          { id: 3, items: [{ price: 30 }] },
+        ],
+      };
+      expect(
+        query(doc, "$.orders[?(sum(@.items[*].price) == 30)]").length
+      ).toBe(2);
+      expect(
+        query(doc, "$.orders[?(sum(@.items[*].price) != 20)]").length
+      ).toBe(2);
+      expect(query(doc, "$.orders[?(sum(@.items[*].price) < 25)]").length).toBe(
+        1
+      );
+      expect(
+        query(doc, "$.orders[?(sum(@.items[*].price) <= 30)]").length
+      ).toBe(3);
+      expect(query(doc, "$.orders[?(sum(@.items[*].price) > 25)]").length).toBe(
+        2
+      );
+      expect(
+        query(doc, "$.orders[?(sum(@.items[*].price) >= 30)]").length
+      ).toBe(2);
+    });
+
+    it("should handle avg with all comparison operators", () => {
+      const doc: JsonValue = {
+        products: [
+          { name: "A", prices: [10, 20, 30] },
+          { name: "B", prices: [5, 10] },
+          { name: "C", prices: [100, 200] },
+        ],
+      };
+      expect(query(doc, "$.products[?(avg(@.prices[*]) == 20)]").length).toBe(
+        1
+      );
+      expect(query(doc, "$.products[?(avg(@.prices[*]) != 7.5)]").length).toBe(
+        2
+      );
+      expect(query(doc, "$.products[?(avg(@.prices[*]) < 20)]").length).toBe(1);
+      expect(query(doc, "$.products[?(avg(@.prices[*]) <= 20)]").length).toBe(
+        2
+      );
+      expect(query(doc, "$.products[?(avg(@.prices[*]) > 20)]").length).toBe(1);
+      expect(query(doc, "$.products[?(avg(@.prices[*]) >= 20)]").length).toBe(
+        2
+      );
+    });
+
+    it("should handle min with all comparison operators", () => {
+      const doc: JsonValue = {
+        items: [
+          { id: 1, scores: [10, 20, 30] },
+          { id: 2, scores: [5, 15, 25] },
+          { id: 3, scores: [50, 60] },
+        ],
+      };
+      expect(query(doc, "$.items[?(min(@.scores[*]) == 5)]").length).toBe(1);
+      expect(query(doc, "$.items[?(min(@.scores[*]) != 10)]").length).toBe(2);
+      expect(query(doc, "$.items[?(min(@.scores[*]) < 10)]").length).toBe(1);
+      expect(query(doc, "$.items[?(min(@.scores[*]) <= 10)]").length).toBe(2);
+      expect(query(doc, "$.items[?(min(@.scores[*]) > 10)]").length).toBe(1);
+      expect(query(doc, "$.items[?(min(@.scores[*]) >= 10)]").length).toBe(2);
+    });
+
+    it("should handle max with all comparison operators", () => {
+      const doc: JsonValue = {
+        items: [
+          { id: 1, scores: [10, 20, 30] },
+          { id: 2, scores: [5, 15, 25] },
+          { id: 3, scores: [50, 60] },
+        ],
+      };
+      expect(query(doc, "$.items[?(max(@.scores[*]) == 60)]").length).toBe(1);
+      expect(query(doc, "$.items[?(max(@.scores[*]) != 30)]").length).toBe(2);
+      expect(query(doc, "$.items[?(max(@.scores[*]) < 30)]").length).toBe(1);
+      expect(query(doc, "$.items[?(max(@.scores[*]) <= 30)]").length).toBe(2);
+      expect(query(doc, "$.items[?(max(@.scores[*]) > 30)]").length).toBe(1);
+      expect(query(doc, "$.items[?(max(@.scores[*]) >= 30)]").length).toBe(2);
+    });
+
+    it("should handle count with all comparison operators", () => {
+      const doc: JsonValue = {
+        orders: [
+          { id: 1, items: [{}, {}] },
+          { id: 2, items: [{}, {}, {}] },
+          { id: 3, items: [{}, {}, {}, {}] },
+        ],
+      };
+      expect(query(doc, "$.orders[?(count(@.items[*]) == 2)]").length).toBe(1);
+      expect(query(doc, "$.orders[?(count(@.items[*]) != 3)]").length).toBe(2);
+      expect(query(doc, "$.orders[?(count(@.items[*]) < 3)]").length).toBe(1);
+      expect(query(doc, "$.orders[?(count(@.items[*]) <= 3)]").length).toBe(2);
+      expect(query(doc, "$.orders[?(count(@.items[*]) > 3)]").length).toBe(1);
+      expect(query(doc, "$.orders[?(count(@.items[*]) >= 3)]").length).toBe(2);
+    });
+
+    it("should handle sum with negative numbers", () => {
+      const doc: JsonValue = {
+        accounts: [
+          { id: 1, transactions: [{ amount: -10 }, { amount: 20 }] },
+          { id: 2, transactions: [{ amount: -5 }, { amount: -15 }] },
+          { id: 3, transactions: [{ amount: 30 }] },
+        ],
+      };
+      const results = query(
+        doc,
+        "$.accounts[?(sum(@.transactions[*].amount) > 0)]"
+      );
+      expect(results.length).toBe(2);
+      expect((results[0].value as any).id).toBe(1);
+      expect((results[1].value as any).id).toBe(3);
+    });
+
+    it("should handle sum with decimal numbers", () => {
+      const doc: JsonValue = {
+        orders: [
+          { id: 1, items: [{ price: 10.5 }, { price: 20.3 }] },
+          { id: 2, items: [{ price: 5.2 }, { price: 15.8 }] },
+        ],
+      };
+      const results = query(doc, "$.orders[?(sum(@.items[*].price) > 25)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).id).toBe(1);
+    });
+
+    it("should handle avg with single value", () => {
+      const doc: JsonValue = {
+        products: [
+          { name: "A", prices: [100] },
+          { name: "B", prices: [50, 50] },
+        ],
+      };
+      const results = query(doc, "$.products[?(avg(@.prices[*]) == 100)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).name).toBe("A");
+    });
+
+    it("should handle min with single value", () => {
+      const doc: JsonValue = {
+        items: [
+          { id: 1, scores: [100] },
+          { id: 2, scores: [50, 60] },
+        ],
+      };
+      const results = query(doc, "$.items[?(min(@.scores[*]) == 100)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).id).toBe(1);
+    });
+
+    it("should handle max with single value", () => {
+      const doc: JsonValue = {
+        items: [
+          { id: 1, scores: [50] },
+          { id: 2, scores: [50, 60] },
+        ],
+      };
+      const results = query(doc, "$.items[?(max(@.scores[*]) == 50)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).id).toBe(1);
+    });
+
+    it("should handle count with single item", () => {
+      const doc: JsonValue = {
+        orders: [
+          { id: 1, items: [{}] },
+          { id: 2, items: [{}, {}] },
+        ],
+      };
+      const results = query(doc, "$.orders[?(count(@.items[*]) == 1)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).id).toBe(1);
+    });
+
+    it("should handle sum with zero values", () => {
+      const doc: JsonValue = {
+        accounts: [
+          { id: 1, transactions: [{ amount: 0 }, { amount: 0 }] },
+          { id: 2, transactions: [{ amount: 10 }, { amount: -10 }] },
+        ],
+      };
+      const results = query(
+        doc,
+        "$.accounts[?(sum(@.transactions[*].amount) == 0)]"
+      );
+      expect(results.length).toBe(2);
+    });
+
+    it("should handle avg with zero values", () => {
+      const doc: JsonValue = {
+        products: [
+          { name: "A", prices: [0, 0, 0] },
+          { name: "B", prices: [10, -10] },
+        ],
+      };
+      const results = query(doc, "$.products[?(avg(@.prices[*]) == 0)]");
+      expect(results.length).toBe(2);
+    });
+
+    it("should handle aggregation functions with logical operators", () => {
+      const doc: JsonValue = {
+        orders: [
+          { id: 1, items: [{ price: 10 }, { price: 20 }], status: "active" },
+          { id: 2, items: [{ price: 50 }, { price: 30 }], status: "active" },
+          { id: 3, items: [{ price: 5 }], status: "inactive" },
+        ],
+      };
+      const results = query(
+        doc,
+        "$.orders[?(sum(@.items[*].price) > 30 && @.status == 'active')]"
+      );
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).id).toBe(2);
+    });
+
+    it("should handle aggregation functions with OR operator", () => {
+      const doc: JsonValue = {
+        orders: [
+          { id: 1, items: [{ price: 10 }, { price: 20 }] },
+          { id: 2, items: [{ price: 5 }] },
+          { id: 3, items: [{ price: 50 }] },
+        ],
+      };
+      const results = query(
+        doc,
+        "$.orders[?(sum(@.items[*].price) > 40 || count(@.items[*]) > 1)]"
+      );
+      expect(results.length).toBe(2);
+      expect((results[0].value as any).id).toBe(1);
+      expect((results[1].value as any).id).toBe(3);
+    });
+
+    it("should handle multiple aggregation functions in same filter", () => {
+      const doc: JsonValue = {
+        products: [
+          { name: "A", prices: [10, 20, 30] },
+          { name: "B", prices: [5, 15, 25, 35] },
+          { name: "C", prices: [100, 200] },
+        ],
+      };
+      const results = query(
+        doc,
+        "$.products[?(sum(@.prices[*]) > 50 && avg(@.prices[*]) < 100)]"
+      );
+      expect(results.length).toBe(2);
+      const names = results.map((r) => {
+        if (r.value && typeof r.value === "object" && !Array.isArray(r.value)) {
+          return (r.value as { name: string }).name;
+        }
+        return null;
+      });
+      expect(names).toContain("A");
+      expect(names).toContain("B");
+    });
+
+    it("should handle aggregation with nested paths", () => {
+      const doc: JsonValue = {
+        departments: [
+          {
+            name: "Sales",
+            teams: [
+              { members: [{ salary: 50000 }, { salary: 60000 }] },
+              { members: [{ salary: 55000 }] },
+            ],
+          },
+          {
+            name: "IT",
+            teams: [{ members: [{ salary: 80000 }, { salary: 90000 }] }],
+          },
+        ],
+      };
+      const results = query(
+        doc,
+        "$.departments[?(sum(@.teams[*].members[*].salary) > 100000)]"
+      );
+      expect(results.length).toBe(2);
+      const names = results.map((r) => {
+        if (r.value && typeof r.value === "object" && !Array.isArray(r.value)) {
+          return (r.value as { name: string }).name;
+        }
+        return null;
+      });
+      expect(names).toContain("Sales");
+      expect(names).toContain("IT");
+    });
+
+    it("should handle count with mixed value types", () => {
+      const doc: JsonValue = {
+        items: [
+          { id: 1, values: [1, "a", true, null] },
+          { id: 2, values: [2, 3] },
+        ],
+      };
+      const results = query(doc, "$.items[?(count(@.values[*]) > 2)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).id).toBe(1);
+    });
+
+    it("should handle sum filtering out non-numeric values", () => {
+      const doc: JsonValue = {
+        items: [
+          { id: 1, values: [10, 20, "invalid", null] },
+          { id: 2, values: [5, 15] },
+        ],
+      };
+      const results = query(doc, "$.items[?(sum(@.values[*]) == 30)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).id).toBe(1);
+    });
+
+    it("should handle avg filtering out non-numeric values", () => {
+      const doc: JsonValue = {
+        products: [
+          { name: "A", prices: [10, 20, "invalid"] },
+          { name: "B", prices: [15, 25] },
+        ],
+      };
+      const results = query(doc, "$.products[?(avg(@.prices[*]) == 15)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).name).toBe("A");
+    });
+
+    it("should handle min with mixed numeric and non-numeric values", () => {
+      const doc: JsonValue = {
+        items: [
+          { id: 1, scores: [10, 20, "invalid", 5] },
+          { id: 2, scores: [15, 25] },
+        ],
+      };
+      const results = query(doc, "$.items[?(min(@.scores[*]) == 5)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).id).toBe(1);
+    });
+
+    it("should handle max with mixed numeric and non-numeric values", () => {
+      const doc: JsonValue = {
+        items: [
+          { id: 1, scores: [10, 20, "invalid", 30] },
+          { id: 2, scores: [15, 25] },
+        ],
+      };
+      const results = query(doc, "$.items[?(max(@.scores[*]) == 30)]");
+      expect(results.length).toBe(1);
+      expect((results[0].value as any).id).toBe(1);
+    });
+  });
+
   describe("values() function", () => {
     it("should return only values without paths", () => {
       const result = values(testDocument, "$.store.book[*].author");
