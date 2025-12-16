@@ -526,7 +526,7 @@ export class Parser {
     } else if (token.type === "LBRACKET") {
       this.advance();
       const arrayValues: FilterExpression[] = [];
-      
+
       if (this.peek().type !== "RBRACKET") {
         arrayValues.push(this.parseFilterValue());
         while (this.peek().type === "COMMA") {
@@ -534,14 +534,16 @@ export class Parser {
           arrayValues.push(this.parseFilterValue());
         }
       }
-      
+
       this.expect("RBRACKET");
-      const values = arrayValues.map((expr) => {
-        if (expr.type === "literal") {
-          return expr.value;
-        }
-        return undefined;
-      }).filter((v) => v !== undefined) as JsonValue[];
+      const values = arrayValues
+        .map((expr) => {
+          if (expr.type === "literal") {
+            return expr.value;
+          }
+          return undefined;
+        })
+        .filter((v) => v !== undefined) as JsonValue[];
       return { type: "literal", value: values };
     } else {
       throw new Error(`Unexpected token in filter: ${token.type}`);

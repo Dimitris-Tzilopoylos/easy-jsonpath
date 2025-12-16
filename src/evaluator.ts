@@ -409,7 +409,10 @@ export class Evaluator {
       }
       case "length": {
         if (expression.argument.type === "path") {
-          const results = this.evaluatePathQuery(node, expression.argument.path);
+          const results = this.evaluatePathQuery(
+            node,
+            expression.argument.path
+          );
           return results.length;
         }
         const value = getArgumentValue(expression.argument);
